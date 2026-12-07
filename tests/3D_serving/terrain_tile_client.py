@@ -11,20 +11,18 @@ the tile template.
 """
 
 import itertools
-import os
 
 import requests
 
-# Override via MAPCOLONIES_TILES_HOST in .env to point at a different
-# environment (e.g. a non-prod tile service) without touching code. `or`
-# (not dict.get's default) so a blank-but-present value also falls back,
-# instead of silently producing a host-less URL.
-TILES_HOST = os.environ.get("MAPCOLONIES_TILES_HOST") or "tiles.mapcolonies.net"
-BASE_URL = f"https://{TILES_HOST}/api/dem/v1/terrains/srtm100"
+from config import Config
+
+BASE_URL = f"https://{Config.TILES_HOST}/api/dem/v1/terrains/srtm100"
 
 
 def fetch_layer_json(base_url: str, token: str) -> dict:
-    response = requests.get(f"{base_url}/layer.json", params={"token": token})
+    response = requests.get(
+        f"{base_url}/layer.json", params={"token": token}, timeout=Config.REQUEST_TIMEOUT_SECONDS
+    )
     response.raise_for_status()
     return response.json()
 
@@ -52,7 +50,12 @@ def iter_tile_urls(layer_json: dict, base_url: str, token: str, max_level: int |
             y_range = range(rectangle["startY"], rectangle["endY"] + 1)
             for x, y in itertools.product(x_range, y_range):
                 path = tile_template.format(z=level, x=x, y=y, version=version)
-                yield f"{base_url}/{path}&token={token}"
+                # Defensive: don't assume the template already has a "?"
+                # query string (it does today, via "?v={version}", but that
+                # could change upstream and silently produce a malformed
+                # URL with a stray leading "&").
+                separator = "&" if "?" in path else "?"
+                yield f"{base_url}/{path}{separator}token={token}"
 
 
 def collect_tile_urls(base_url: str, token: str, max_level: int | None = None) -> list[str]:
@@ -61,11 +64,8 @@ def collect_tile_urls(base_url: str, token: str, max_level: int | None = None) -
 
 
 if __name__ == "__main__":
-    import os
+    from config import require
 
-    from dotenv import load_dotenv
-
-    load_dotenv()
-    token = os.environ["MAPCOLONIES_TOKEN"]
+    token = require(Config.TOKEN, "MAPCOLONIES_TOKEN")
     urls = collect_tile_urls(BASE_URL, token, max_level=5)
     print(f"{len(urls)} tile URLs up to level 5")

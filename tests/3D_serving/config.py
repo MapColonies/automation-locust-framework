@@ -1,48 +1,76 @@
-"""Shared config for the 3D model load test - one source of truth for
-scripts/prepare_tiles.py (generates the tile list) and
-locustfiles/locustfile_3d_model.py (runs the load test against it).
-Everything tunable about the test lives here - change a value, no code
-changes needed elsewhere.
+"""Config for the 3D serving load tests - follows this repo's common/config/config.py
+convention (a Config base class + per-area subclasses, read from the environment,
+aggregated into config_obj), kept local to this folder rather than merged into the
+shared common/config/config.py.
+
+No .env / python-dotenv here, matching the rest of this repo: env vars are supplied by
+whatever runs the test (export in your shell, CI config, a docker -e flag, etc.), not
+loaded from a file.
 """
 
 import os
 
-MODEL_NAME = "efula"  # human-readable label shown in Locust's stats rows and tile_urls.json
-MODEL_ID = "d124d1b5-dd6c-49ae-8b5c-0c18fd8aacfd"  # עפולה
-ENTRY_PATH = "tileset.json"
-MAX_TILES = 100
 
-# How services.tile_sampling_service.generate_tiles() mixes its sampling
-# strategies - change these to shift the balance (e.g. {"depth": 0.3,
-# "breadth": 0.5, "root_leaves": 0.2}). Keys must match
-# services.tile_sampling_service.STRATEGIES; values don't need to sum to 1,
-# they're normalized automatically.
-STRATEGY_MIX = {
-    "depth": 1 / 3,
-    "breadth": 1 / 3,
-    "root_leaves": 1 / 3,
+def require(value: str | None, env_var_name: str) -> str:
+    """Fail clearly and immediately if a required env var is missing, instead of
+    letting a blank/None value flow silently into a request later on.
+    """
+    if not value:
+        raise RuntimeError(f"{env_var_name} is not set - export it before running")
+    return value
+
+
+class Config:
+    TOKEN = os.environ.get("MAPCOLONIES_TOKEN")
+    TILES_HOST = os.environ.get("MAPCOLONIES_TILES_HOST") or "tiles.mapcolonies.net"
+    REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", 30))
+
+
+class Model3DConfig(Config):
+    # Whichever model was tested last - not a deliberate default. Swap these four
+    # values (and MAX_TILES) for whichever model you're testing next.
+    MODEL_NAME = os.environ.get("MODEL_NAME", "efula")
+    MODEL_ID = os.environ.get("MODEL_ID", "d124d1b5-dd6c-49ae-8b5c-0c18fd8aacfd")  # עפולה
+    ENTRY_PATH = os.environ.get("ENTRY_PATH", "tileset.json")
+    MAX_TILES = int(os.environ.get("MAX_TILES", 100))  # kept small - efula's tree is unusually
+    # deep/slow to walk, see tile_sampling_service.py's _LEAF_EXPLORATION_CEILING scaling
+
+    # How tile_sampling_service.generate_tiles() mixes its sampling strategies - keys
+    # must match tile_sampling_service.STRATEGIES; values don't need to sum to 1,
+    # they're normalized automatically.
+    STRATEGY_MIX = {
+        "depth": 1 / 3,
+        "breadth": 1 / 3,
+        "root_leaves": 1 / 3,
+    }
+
+    # Fixed pause between one request finishing and the next starting, per simulated
+    # user (locust.constant). Not the same as requests/second/user when response
+    # times exceed this value - the real cycle time is response_time + this value.
+    WAIT_TIME_SECONDS = float(os.environ.get("WAIT_TIME_SECONDS", 1.0))
+
+    # Confirmed by inspecting a real response header - a tile that comes back with
+    # any other Content-Type is a sign something broke upstream even if the status
+    # code still says 200.
+    EXPECTED_CONTENT_TYPE = "application/octet-stream"
+
+    # Boundaries (ms) for bucketing response times into a quick pass/fail shape of
+    # the distribution - independent from Locust's own percentile chart, exposed as
+    # its own endpoint on the web UI (/response_time_breakdown).
+    RESPONSE_TIME_BUCKETS_MS = [200, 500, 1000, 3000]
+
+    # Anchored to this file's own directory so prepare_tiles.py and
+    # locustfile_3d_model.py agree on the same file regardless of invocation directory.
+    TILE_URLS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tile_urls", "tile_urls.json")
+
+
+class TerrainConfig(Config):
+    # Bounds how many tiles get walked - the full terrain pyramid can be millions of
+    # tiles at high zoom.
+    MAX_LEVEL = int(os.environ.get("MAX_LEVEL", 8))
+
+
+config_obj = {
+    "3d_model": Model3DConfig,
+    "terrain": TerrainConfig,
 }
-
-# Project root (one level up from this config/ folder) - anchors paths
-# below so scripts/prepare_tiles.py and locustfiles/locustfile_3d_model.py
-# agree on the same file regardless of which directory they're invoked from.
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TILE_URLS_FILE = os.path.join(_PROJECT_ROOT, "tile_urls", "tile_urls.json")
-
-# Fixed pause between one request finishing and the next starting, per
-# simulated user (locust.constant). Note this is NOT the same as requests/
-# second per user when response times exceed this value - the real cycle
-# time is response_time + WAIT_TIME_SECONDS, since Locust waits for a
-# response before starting the next request for that user.
-WAIT_TIME_SECONDS = 1.0
-
-# Confirmed by inspecting a real response header - a tile that comes back
-# with any other Content-Type is a sign something broke upstream even if
-# the status code still says 200.
-EXPECTED_CONTENT_TYPE = "application/octet-stream"
-
-# Boundaries (ms) for bucketing response times into a quick pass/fail shape
-# of the distribution, e.g. "200-500ms" - independent from Locust's own
-# percentile chart, exposed as its own endpoint on the web UI
-# (/response_time_breakdown).
-RESPONSE_TIME_BUCKETS_MS = [200, 500, 1000, 3000]

@@ -5,52 +5,52 @@ to a run.
 
 Run this first:
 
-    python scripts/prepare_tiles.py
+    python prepare_tiles.py
 
 Then start the load test whenever you're ready:
 
-    locust -f locustfiles/locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
+    locust -f locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
 """
 
 import json
 import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from dotenv import load_dotenv
-
-# Loaded before the project imports below: services/clients read
-# MAPCOLONIES_TILES_HOST at their own import time, so .env must already be
-# in the environment by then, not just before main() runs.
-load_dotenv()
-
-from config.load_test_config import ENTRY_PATH, MAX_TILES, MODEL_ID, MODEL_NAME, STRATEGY_MIX, TILE_URLS_FILE
-from services.tile_sampling_service import generate_tiles
+from config import Model3DConfig, require
+from tile_sampling_service import generate_tiles
 
 
 def main():
-    token = os.environ["MAPCOLONIES_TOKEN"]
+    token = require(Model3DConfig.TOKEN, "MAPCOLONIES_TOKEN")
 
     tiles = generate_tiles(
-        MODEL_ID, max_tiles=MAX_TILES, token=token, entry_path=ENTRY_PATH, strategy_mix=STRATEGY_MIX
+        Model3DConfig.MODEL_ID,
+        max_tiles=Model3DConfig.MAX_TILES,
+        token=token,
+        entry_path=Model3DConfig.ENTRY_PATH,
+        strategy_mix=Model3DConfig.STRATEGY_MIX,
     )
+    if not tiles:
+        raise SystemExit(
+            f"No tiles generated for model_id={Model3DConfig.MODEL_ID!r}, "
+            f"entry_path={Model3DConfig.ENTRY_PATH!r} - check those values in config.py "
+            "before trusting tile_urls.json"
+        )
 
-    os.makedirs(os.path.dirname(TILE_URLS_FILE), exist_ok=True)
-    with open(TILE_URLS_FILE, "w") as f:
+    os.makedirs(os.path.dirname(Model3DConfig.TILE_URLS_FILE), exist_ok=True)
+    with open(Model3DConfig.TILE_URLS_FILE, "w") as f:
         json.dump(
             {
-                "model_name": MODEL_NAME,
-                "model_id": MODEL_ID,
-                "entry_path": ENTRY_PATH,
-                "strategy_mix": STRATEGY_MIX,
+                "model_name": Model3DConfig.MODEL_NAME,
+                "model_id": Model3DConfig.MODEL_ID,
+                "entry_path": Model3DConfig.ENTRY_PATH,
+                "strategy_mix": Model3DConfig.STRATEGY_MIX,
                 "tiles": tiles,
             },
             f,
             indent=2,
         )
 
-    print(f"Generated {len(tiles)} tiles -> {TILE_URLS_FILE}")
+    print(f"Generated {len(tiles)} tiles -> {Model3DConfig.TILE_URLS_FILE}")
 
 
 if __name__ == "__main__":

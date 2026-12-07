@@ -1,7 +1,7 @@
 """Low-level client for MapColonies' 3D Tiles (b3dm) API - the raw HTTP and
 URL-resolution plumbing only. Deciding *which* tiles to fetch (sampling
 strategy, tree traversal) lives one layer up, in
-services/tile_sampling_service.py.
+tile_sampling_service.py.
 
 Base API, confirmed by watching the catalog's own 3D viewer
 (catalog.mapcolonies.net/tools/simple-catalog-viewer?model_ids=<id>) talk to
@@ -23,17 +23,13 @@ entry path by opening the model in the catalog and checking the browser's
 Network tab for the first .json request - then pass it as entry_path.
 """
 
-import os
 from urllib.parse import urljoin
 
 import requests
 
-# Override via MAPCOLONIES_TILES_HOST in .env to point at a different
-# environment (e.g. a non-prod tile service) without touching code. `or`
-# (not dict.get's default) so a blank-but-present value also falls back,
-# instead of silently producing a host-less URL.
-TILES_HOST = os.environ.get("MAPCOLONIES_TILES_HOST") or "tiles.mapcolonies.net"
-BASE_URL = f"https://{TILES_HOST}/api/3d/v1/b3dm"
+from config import Config
+
+BASE_URL = f"https://{Config.TILES_HOST}/api/3d/v1/b3dm"
 
 
 def directory_of(tileset_url: str) -> str:
@@ -65,7 +61,7 @@ def fetch_tileset_json(url: str, token: str, session: requests.Session, cache: d
     """
     if url in cache:
         return cache[url]
-    response = session.get(url, params={"token": token})
+    response = session.get(url, params={"token": token}, timeout=Config.REQUEST_TIMEOUT_SECONDS)
     try:
         tileset = response.json() if response.ok else None
     except requests.exceptions.JSONDecodeError:

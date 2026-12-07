@@ -1,13 +1,13 @@
 """Mixes three sampling strategies to pick a representative set of content
 tiles from a MapColonies 3D model's tileset tree, for use in the Locust
 load test (see locustfile_3d_model.py). Built on top of the raw API client
-in clients/model_tile_client.py.
+in model_tile_client.py.
 
 generate_tiles() is the single entry point - it splits a tile budget across
 the strategies below by a configurable percentage mix (see
-DEFAULT_STRATEGY_MIX, and config/load_test_config.py for this project's own
-mix), so the resulting sample reflects a deliberate blend rather than one
-traversal order:
+DEFAULT_STRATEGY_MIX, and config.py's Model3DConfig.STRATEGY_MIX for this
+project's own mix), so the resulting sample reflects a deliberate blend
+rather than one traversal order:
 
 - "breadth": a few tiles from every branch at the current depth before
   dropping deeper - spreads evenly across the whole model.
@@ -17,16 +17,17 @@ traversal order:
   (highest-detail) tiles, skipping the middle - the two extremes of LOD.
 
 All three strategies share one requests.Session (connection reuse) and one
-tileset-JSON fetch cache (clients.model_tile_client.fetch_tileset_json), so
+tileset-JSON fetch cache (model_tile_client.fetch_tileset_json), so
 a nested tileset file that multiple strategies both reach - which happens
 often near the root - is only fetched once.
 
 Each returned tile carries its "layer" - how many steps deep in the tree it
-sits (the entry tileset's root is layer 0; its direct children are layer 1,
-and so on), tracked directly from the walk itself rather than guessed from
-a model's own filename convention, which isn't guaranteed to be consistent
-across models. Use it to group/compare load-test results by depth (e.g. are
-deeper, more detailed tiles slower or heavier than shallow ones).
+sits (1-based: the entry tileset's root is layer 1, its direct children are
+layer 2, and so on), tracked directly from the walk itself rather than
+guessed from a model's own filename convention, which isn't guaranteed to
+be consistent across models. Use it to group/compare load-test results by
+depth (e.g. are deeper, more detailed tiles slower or heavier than shallow
+ones).
 
 Tile URLs are deliberately token-free - the token is attached only at the
 moment of an actual HTTP request, so it's never written into a saved tile
@@ -37,7 +38,7 @@ from collections import deque
 
 import requests
 
-from clients.model_tile_client import BASE_URL, directory_of, fetch_tileset_json, tile_url
+from model_tile_client import BASE_URL, directory_of, fetch_tileset_json, tile_url
 
 # Equal mix by default - override per call, or centrally via a project's own
 # config module (see config/load_test_config.py), to shift the balance. Keys
@@ -49,11 +50,13 @@ DEFAULT_STRATEGY_MIX: dict[str, float] = {
     "root_leaves": 1 / 3,
 }
 
-# Cap on nodes visited while searching for true leaf tiles (root_leaves
-# strategy) - bounds the cost of searching a huge tree for its deepest
-# dead ends. BFS order means this cap is reached only after covering
-# several full levels, which is enough depth for realistic models.
-_LEAF_EXPLORATION_CAP = 1000
+# Ceiling on nodes visited while searching for true leaf tiles (root_leaves
+# strategy) - bounds the cost of searching a huge tree for its deepest dead
+# ends. Scaled down for small budgets in _walk_root_and_leaves, so asking
+# for a handful of tiles doesn't still cost up to this many node visits on
+# a deep/branchy tree (this is what made generation slow for efula, whose
+# tree reaches ~15 levels, even with a small max_tiles).
+_LEAF_EXPLORATION_CEILING = 1000
 
 
 def _expand_node(
@@ -148,12 +151,18 @@ def _walk_root_and_leaves(
     if root_json is None:
         return []
 
+    # Scaled to the budget actually requested, capped at the ceiling - a
+    # small budget on a deep tree shouldn't still cost ~1000 node visits.
+    # Floor of 50 gives even a tiny budget some room to actually find a
+    # real leaf, since most visited nodes along the way won't be one.
+    exploration_cap = min(_LEAF_EXPLORATION_CEILING, max(50, budget * 5))
+
     frontier = deque([(root_json["root"], directory_of(entry_url), 0)])
     root_tiles: list[tuple[str, int]] = []
     leaf_candidates: list[tuple[int, str]] = []
     visited_nodes = 0
 
-    while frontier and visited_nodes < _LEAF_EXPLORATION_CAP:
+    while frontier and visited_nodes < exploration_cap:
         node, directory, depth = frontier.popleft()
         visited_nodes += 1
         mesh_url, next_items = _expand_node(node, directory, token, session, cache)
@@ -181,6 +190,8 @@ def _split_budget(total: int, strategy_mix: dict[str, float]) -> dict[str, int]:
     total, via largest-remainder rounding. Weights don't need to sum to 1.
     """
     total_weight = sum(strategy_mix.values())
+    if total_weight <= 0:
+        raise ValueError(f"strategy_mix weights must sum to a positive number, got {strategy_mix!r}")
     raw = {name: total * weight / total_weight for name, weight in strategy_mix.items()}
     counts = {name: int(value) for name, value in raw.items()}
 
@@ -238,12 +249,9 @@ def generate_tiles(
 
 
 if __name__ == "__main__":
-    import os
+    from config import Config, require
 
-    from dotenv import load_dotenv
-
-    load_dotenv()
-    token = os.environ["MAPCOLONIES_TOKEN"]
+    token = require(Config.TOKEN, "MAPCOLONIES_TOKEN")
     model_id = "d124d1b5-dd6c-49ae-8b5c-0c18fd8aacfd"
     tiles = generate_tiles(model_id, max_tiles=30, token=token)
     print(f"{len(tiles)} tiles")

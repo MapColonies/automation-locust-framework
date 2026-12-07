@@ -1,51 +1,61 @@
 """Load test for MapColonies' terrain tile service, hitting every tile the
-layer advertises (see clients/terrain_tile_client.py for why that's possible
-without tree-recursion for this format).
+layer advertises (see terrain_tile_client.py for why that's possible without
+tree-recursion for this format).
 
 Requires MAPCOLONIES_TOKEN in the environment - get this from your own QA
 access, never hardcode it here.
 
 Run headless:
 
-    MAPCOLONIES_TOKEN=... locust -f locustfiles/locustfile_terrain.py --headless -u 20 -r 5 -t 2m
+    MAPCOLONIES_TOKEN=... locust -f locustfile_terrain.py --headless -u 20 -r 5 -t 2m
 
-Tune MAX_LEVEL below before a real run - it bounds how many tiles get
-walked; the full terrain pyramid can be millions of tiles at high zoom.
+Tune MAX_LEVEL via the MAX_LEVEL env var before a real run - it bounds how
+many tiles get walked; the full terrain pyramid can be millions of tiles at
+high zoom.
 """
 
-import os
 import random
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from dotenv import load_dotenv
-
-# Loaded before the client import below: it reads MAPCOLONIES_TILES_HOST at
-# its own import time, so .env must already be in the environment by then.
-load_dotenv()
-
+import requests
 from locust import HttpUser, between, events, task
 
-from clients.terrain_tile_client import BASE_URL, TILES_HOST, collect_tile_urls
-
-MAX_LEVEL = 8
+from config import TerrainConfig, require
+from terrain_tile_client import BASE_URL, collect_tile_urls
 
 TILE_URLS: list[str] = []
 
 
 @events.test_start.add_listener
 def load_tile_urls(environment, **kwargs):
-    token = os.environ["MAPCOLONIES_TOKEN"]
-    TILE_URLS[:] = collect_tile_urls(BASE_URL, token, max_level=MAX_LEVEL)
-    print(f"Loaded {len(TILE_URLS)} tile URLs up to level {MAX_LEVEL}")
+    token = require(TerrainConfig.TOKEN, "MAPCOLONIES_TOKEN")
+    TILE_URLS[:] = collect_tile_urls(BASE_URL, token, max_level=TerrainConfig.MAX_LEVEL)
+    if not TILE_URLS:
+        raise SystemExit(
+            f"No terrain tile URLs collected up to level {TerrainConfig.MAX_LEVEL} - "
+            "check BASE_URL/credentials before trusting this test run"
+        )
+    print(f"Loaded {len(TILE_URLS)} tile URLs up to level {TerrainConfig.MAX_LEVEL}")
 
 
 class TerrainTileUser(HttpUser):
     wait_time = between(0.5, 2)
-    host = f"https://{TILES_HOST}"
+    host = f"https://{TerrainConfig.TILES_HOST}"
 
     @task
     def get_random_tile(self):
         url = random.choice(TILE_URLS)
-        self.client.get(url, name="/terrains/srtm100/[z]/[x]/[y].terrain")
+        with self.client.get(
+            url,
+            name="/terrains/srtm100/[z]/[x]/[y].terrain",
+            catch_response=True,
+            timeout=TerrainConfig.REQUEST_TIMEOUT_SECONDS,
+        ) as response:
+            try:
+                if not response.ok:
+                    response.failure(f"status code {response.status_code}")
+                # No content-type check here (unlike locustfile_3d_model.py) -
+                # the expected Content-Type for this format has never been
+                # confirmed against a real response, so asserting one would
+                # be a guess, not a verified check.
+            except requests.exceptions.RequestException as exc:
+                response.failure(str(exc))
