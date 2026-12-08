@@ -1,5 +1,5 @@
 
-FROM locustio/locust:latest
+FROM locustio/locust:2.36.2
 
 RUN pip3 install --no-cache-dir locust_plugins==4.7.0
 

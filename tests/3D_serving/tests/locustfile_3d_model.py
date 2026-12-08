@@ -1,12 +1,12 @@
 """Load test for a MapColonies 3D model (OGC 3D Tiles), hitting content
-tiles that prepare_tiles.py already collected and saved to
+tiles that main.py already collected and saved to
 tile_urls/tile_urls.json.
 
 Tile generation is a separate, explicit step from running the load test -
-run tile_preparation/prepare_tiles.py first, inspect/trust the result, then
+run tile_preparation/main.py first, inspect/trust the result, then
 start the test whenever you're ready:
 
-    python tile_preparation/prepare_tiles.py
+    python tile_preparation/main.py
     MAPCOLONIES_TOKEN=... locust -f tests/locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
 
 See config.py for which model/entry_path tile_urls/tile_urls.json was built from.
@@ -91,10 +91,10 @@ def register_response_time_breakdown_endpoint(environment, **kwargs):
 class ModelTileUser(HttpUser):
     wait_time = constant(Model3DConfig.WAIT_TIME_SECONDS)
     # Informational only - each request below uses a full URL already baked
-    # into tile_urls/tile_urls.json by prepare_tiles.py, which is what
+    # into tile_urls/tile_urls.json by main.py, which is what
     # actually decides the target environment (via MAPCOLONIES_TILES_HOST at
     # generation time). Changing this alone does NOT redirect traffic -
-    # re-run prepare_tiles.py for that.
+    # re-run main.py for that.
     host = f"https://{Model3DConfig.TILES_HOST}"
 
     @task
@@ -108,6 +108,7 @@ class ModelTileUser(HttpUser):
             catch_response=True,
             timeout=Model3DConfig.REQUEST_TIMEOUT_SECONDS,
         ) as response:
+
             try:
                 if not response.ok:
                     response.failure(f"status code {response.status_code}")

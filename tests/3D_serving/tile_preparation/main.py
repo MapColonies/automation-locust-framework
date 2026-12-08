@@ -1,17 +1,25 @@
 """Generates the tile URL list for the 3D model load test and saves it to
-tile_urls/tile_urls.json - a separate, explicit step from actually running
-the load test, so you can inspect and verify the tiles before committing
-to a run.
+tile_urls/tile_urls.json by default - a separate, explicit step from actually
+running the load test, so you can inspect and verify the tiles before
+committing to a run.
 
 Run this first:
 
-    python tile_preparation/prepare_tiles.py
+    python tile_preparation/main.py
 
 Then start the load test whenever you're ready:
 
     locust -f tests/locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
+
+To save the tile list somewhere else (e.g. a shared drive, a different run's
+output folder), pass --output. Point locustfile_3d_model.py at that same
+location via the TILE_URLS_FILE env var when you run the load test:
+
+    python tile_preparation/main.py --output /path/to/tiles.json
+    TILE_URLS_FILE=/path/to/tiles.json locust -f tests/locustfile_3d_model.py ...
 """
 
+import argparse
 import json
 import os
 import sys
@@ -22,7 +30,18 @@ from config import Model3DConfig, require
 from tile_preparation.tile_sampling_service import generate_tiles
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--output",
+        default=Model3DConfig.TILE_URLS_FILE,
+        help="Where to save the generated tile list (default: %(default)s)",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
     token = require(Model3DConfig.TOKEN, "MAPCOLONIES_TOKEN")
 
     tiles = generate_tiles(
@@ -39,8 +58,10 @@ def main():
             "before trusting tile_urls.json"
         )
 
-    os.makedirs(os.path.dirname(Model3DConfig.TILE_URLS_FILE), exist_ok=True)
-    with open(Model3DConfig.TILE_URLS_FILE, "w") as f:
+    output_dir = os.path.dirname(args.output)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+    with open(args.output, "w") as f:
         json.dump(
             {
                 "model_name": Model3DConfig.MODEL_NAME,
@@ -53,7 +74,7 @@ def main():
             indent=2,
         )
 
-    print(f"Generated {len(tiles)} tiles -> {Model3DConfig.TILE_URLS_FILE}")
+    print(f"Generated {len(tiles)} tiles -> {args.output}")
 
 
 if __name__ == "__main__":

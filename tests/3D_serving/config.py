@@ -59,9 +59,13 @@ class Model3DConfig(Config):
     # its own endpoint on the web UI (/response_time_breakdown).
     RESPONSE_TIME_BUCKETS_MS = [200, 500, 1000, 3000]
 
-    # Anchored to this file's own directory so prepare_tiles.py and
-    # locustfile_3d_model.py agree on the same file regardless of invocation directory.
-    TILE_URLS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tile_urls", "tile_urls.json")
+    # Where main.py saves the generated tile list, and locustfile_3d_model.py reads
+    # it back from - defaults next to this file so both agree without any setup, but
+    # overridable (env var, or main.py's --output flag) to save/load somewhere else.
+    TILE_URLS_FILE = os.environ.get(
+        "TILE_URLS_FILE",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "tile_urls", "tile_urls.json"),
+    )
 
 
 class TerrainConfig(Config):

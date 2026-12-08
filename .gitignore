@@ -137,3 +137,6 @@ dmypy.json
 
 request_logs
 helm
+
+# 3D_serving generated output
+tests/3D_serving/tile_urls/
