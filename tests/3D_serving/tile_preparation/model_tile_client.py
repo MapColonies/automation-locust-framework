@@ -1,7 +1,7 @@
 """Low-level client for MapColonies' 3D Tiles (b3dm) API - the raw HTTP and
 URL-resolution plumbing only. Deciding *which* tiles to fetch (sampling
-strategy, tree traversal) lives one layer up, in
-tile_sampling_service.py.
+strategy, tree traversal) lives one layer up, in tile_sampling_strategies.py
+and tile_sampling_service.py.
 
 Base API, confirmed by watching the catalog's own 3D viewer
 (catalog.mapcolonies.net/tools/simple-catalog-viewer?model_ids=<id>) talk to

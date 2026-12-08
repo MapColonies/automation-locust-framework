@@ -95,8 +95,9 @@ separate `prepare_tiles.py` step needed for terrain).
 ## The three sampling strategies
 
 A 3D model has no flat list of tiles - it's a tree, and reaching real tile files means
-walking it. `tile_preparation/tile_sampling_service.py` mixes three strategies so the
-sample isn't biased toward one traversal order:
+walking it. `tile_preparation/tile_sampling_strategies.py` implements three strategies
+(combined by `tile_sampling_service.py`'s `generate_tiles()`) so the sample isn't
+biased toward one traversal order:
 
 - **breadth** - a few tiles from every branch at the current depth before dropping
   deeper. Spreads evenly across the model.
@@ -131,8 +132,10 @@ config.py                               Config / Model3DConfig / TerrainConfig +
 tile_preparation/
     model_tile_client.py                 Raw HTTP/URL plumbing for the 3D tiles (b3dm) API
     terrain_tile_client.py                Raw HTTP/URL plumbing for the terrain (DEM) API
-    tile_sampling_service.py              The sampling strategies and generate_tiles() - the
-                                          one file with real algorithmic complexity
+    tile_sampling_strategies.py           The three tree-walk strategies - the real
+                                          algorithmic complexity
+    tile_sampling_service.py              generate_tiles(): splits a tile budget across
+                                          the strategies above and combines the result
     prepare_tiles.py                      The tile-collection entry point
 tests/
     locustfile_3d_model.py                The 3D model load test
