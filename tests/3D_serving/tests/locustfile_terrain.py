@@ -20,7 +20,6 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import requests
 from locust import HttpUser, between, events, task
 from locust import stats as locust_stats
 
@@ -59,12 +58,9 @@ class TerrainTileUser(HttpUser):
             catch_response=True,
             timeout=TerrainConfig.REQUEST_TIMEOUT_SECONDS,
         ) as response:
-            try:
-                if not response.ok:
-                    response.failure(f"status code {response.status_code}")
-                # No content-type check here (unlike locustfile_3d_model.py) -
-                # the expected Content-Type for this format has never been
-                # confirmed against a real response, so asserting one would
-                # be a guess, not a verified check.
-            except requests.exceptions.RequestException as exc:
-                response.failure(str(exc))
+            if not response.ok:
+                response.failure(f"status code {response.status_code}")
+            # No content-type check here (unlike locustfile_3d_model.py) -
+            # the expected Content-Type for this format has never been
+            # confirmed against a real response, so asserting one would
+            # be a guess, not a verified check.

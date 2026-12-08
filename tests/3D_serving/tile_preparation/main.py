@@ -30,18 +30,7 @@ from config import Model3DConfig, require
 from tile_preparation.tile_sampling_service import generate_tiles
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--output",
-        default=Model3DConfig.TILE_URLS_FILE,
-        help="Where to save the generated tile list (default: %(default)s)",
-    )
-    return parser.parse_args()
-
-
-def main():
-    args = parse_args()
+def main(output_path):
     token = require(Model3DConfig.TOKEN, "MAPCOLONIES_TOKEN")
 
     tiles = generate_tiles(
@@ -58,10 +47,10 @@ def main():
             "before trusting tile_urls.json"
         )
 
-    output_dir = os.path.dirname(args.output)
+    output_dir = os.path.dirname(output_path)
     if output_dir:
         os.makedirs(output_dir, exist_ok=True)
-    with open(args.output, "w") as f:
+    with open(output_path, "w") as f:
         json.dump(
             {
                 "model_name": Model3DConfig.MODEL_NAME,
@@ -74,8 +63,16 @@ def main():
             indent=2,
         )
 
-    print(f"Generated {len(tiles)} tiles -> {args.output}")
+    print(f"Generated {len(tiles)} tiles -> {output_path}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--output",
+        default=Model3DConfig.TILE_URLS_FILE,
+        help="Where to save the generated tile list (default: %(default)s)",
+    )
+    args = parser.parse_args()
+
+    main(args.output)

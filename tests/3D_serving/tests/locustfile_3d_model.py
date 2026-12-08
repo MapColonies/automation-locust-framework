@@ -19,7 +19,6 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import requests
 from locust import HttpUser, constant, events, task
 from locust import stats as locust_stats
 
@@ -108,15 +107,7 @@ class ModelTileUser(HttpUser):
             catch_response=True,
             timeout=Model3DConfig.REQUEST_TIMEOUT_SECONDS,
         ) as response:
-
-            try:
-                if not response.ok:
-                    response.failure(f"status code {response.status_code}")
-                elif response.headers.get("Content-Type") != Model3DConfig.EXPECTED_CONTENT_TYPE:
-                    response.failure(f"unexpected content-type: {response.headers.get('Content-Type')}")
-            except requests.exceptions.RequestException as exc:
-                # A transport-level error (e.g. the connection dropping
-                # mid-transfer) surfaces here, not as a normal status code -
-                # record it as a failure instead of letting it crash the
-                # task and hide in Locust's separate Exceptions tab.
-                response.failure(str(exc))
+            if not response.ok:
+                response.failure(f"status code {response.status_code}")
+            elif response.headers.get("Content-Type") != Model3DConfig.EXPECTED_CONTENT_TYPE:
+                response.failure(f"unexpected content-type: {response.headers.get('Content-Type')}")
