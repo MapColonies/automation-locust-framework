@@ -22,9 +22,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import requests
 from locust import HttpUser, between, events, task
+from locust import stats as locust_stats
 
 from config import TerrainConfig, require
 from tile_preparation.terrain_tile_client import BASE_URL, collect_tile_urls
+
+# See locustfile_3d_model.py for why this is set - narrows the end-of-run
+# "Response time percentiles" table down to just the median.
+locust_stats.PERCENTILES_TO_REPORT = [0.5]
 
 TILE_URLS: list[str] = []
 

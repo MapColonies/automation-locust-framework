@@ -21,8 +21,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import requests
 from locust import HttpUser, constant, events, task
+from locust import stats as locust_stats
 
 from config import Model3DConfig, require
+
+# Locust's end-of-run "Response time percentiles" table reports a fixed list
+# of percentiles by default (50/66/75/80/90/95/98/99/99.9/99.99/100). There's
+# no CLI flag for this table specifically, so we narrow it down to just the
+# median here.
+locust_stats.PERCENTILES_TO_REPORT = [0.5]
 
 TOKEN = require(Model3DConfig.TOKEN, "MAPCOLONIES_TOKEN")
 
