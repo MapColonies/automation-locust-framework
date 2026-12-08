@@ -1,6 +1,0 @@
-# Requires Python 3.10+ (the code uses PEP 604 "X | None" type hints).
-# locust/requests pinned to match the repo's own requirements.txt - installing
-# this into the shared venv must not upgrade either package out from under
-# every other test suite in the repo.
-locust~=2.36.2
-requests~=2.32.3

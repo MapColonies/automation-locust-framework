@@ -20,7 +20,8 @@ timing, and you can inspect the generated tile list before trusting it.
 ## Setup
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt  # repo root - this folder has no requirements.txt of
+                                   # its own, it depends only on what the repo already has
 export MAPCOLONIES_TOKEN=<your token>
 ```
 
@@ -55,7 +56,7 @@ env var of the same name:
 ### 2. Generate the tile list
 
 ```bash
-python prepare_tiles.py
+python tile_preparation/prepare_tiles.py
 ```
 
 This walks the configured model's tileset tree and writes the result to
@@ -68,20 +69,20 @@ With the Locust web UI (open `http://localhost:8089` to watch live and start the
 yourself):
 
 ```bash
-locust -f locustfile_3d_model.py
+locust -f tests/locustfile_3d_model.py
 ```
 
 Headless, for a scripted run:
 
 ```bash
-locust -f locustfile_3d_model.py --headless -u 10 -r 10 -t 5m
+locust -f tests/locustfile_3d_model.py --headless -u 10 -r 10 -t 5m
 ```
 
 (`-u` = number of simulated users, `-r` = ramp-up rate per second, `-t` = run duration)
 
-For the terrain/DEM service instead of a 3D model, use `locustfile_terrain.py` the same
-way (it generates its own tile list live at test start, via `MAX_LEVEL` - no separate
-`prepare_tiles.py` step needed for terrain).
+For the terrain/DEM service instead of a 3D model, use `tests/locustfile_terrain.py` the
+same way (it generates its own tile list live at test start, via `MAX_LEVEL` - no
+separate `prepare_tiles.py` step needed for terrain).
 
 ### Reading the results
 
@@ -94,8 +95,8 @@ way (it generates its own tile list live at test start, via `MAX_LEVEL` - no sep
 ## The three sampling strategies
 
 A 3D model has no flat list of tiles - it's a tree, and reaching real tile files means
-walking it. `tile_sampling_service.py` mixes three strategies so the sample isn't
-biased toward one traversal order:
+walking it. `tile_preparation/tile_sampling_service.py` mixes three strategies so the
+sample isn't biased toward one traversal order:
 
 - **breadth** - a few tiles from every branch at the current depth before dropping
   deeper. Spreads evenly across the model.
@@ -124,21 +125,24 @@ real entry path.
 
 ## Project layout
 
-Flat, following this repo's `tests/<area>/` convention (see `tests/wmts/`,
-`tests/vector_services/`, etc.) rather than nested subfolders:
+```
+config.py                               Config / Model3DConfig / TerrainConfig + config_obj,
+                                         following this repo's common/config/config.py shape
+tile_preparation/
+    model_tile_client.py                 Raw HTTP/URL plumbing for the 3D tiles (b3dm) API
+    terrain_tile_client.py                Raw HTTP/URL plumbing for the terrain (DEM) API
+    tile_sampling_service.py              The sampling strategies and generate_tiles() - the
+                                          one file with real algorithmic complexity
+    prepare_tiles.py                      The tile-collection entry point
+tests/
+    locustfile_3d_model.py                The 3D model load test
+    locustfile_terrain.py                 The terrain load test
+tile_urls/                               Generated output (gitignored)
+```
 
-```
-config.py                  Config / Model3DConfig / TerrainConfig + config_obj, following
-                            this repo's common/config/config.py shape
-model_tile_client.py        Raw HTTP/URL plumbing for the 3D tiles (b3dm) API
-terrain_tile_client.py      Raw HTTP/URL plumbing for the terrain (DEM) API
-tile_sampling_service.py    The sampling strategies and generate_tiles() - the one file
-                            with real algorithmic complexity
-prepare_tiles.py            The tile-generation entry point
-locustfile_3d_model.py      The 3D model load test
-locustfile_terrain.py       The terrain load test
-tile_urls/                  Generated output (gitignored)
-```
+`tile_preparation/` is named for what it does - it finds and collects real,
+already-existing tile URLs by walking the tileset tree; it doesn't generate any tile
+content itself.
 
 ## Secrets
 
@@ -151,8 +155,9 @@ gets persisted to disk.
 
 - **No automated tests.** Everything here has been verified by running it against the
   real service, not by a unit test suite.
-- **The terrain path (`locustfile_terrain.py` / `terrain_tile_client.py`) is less
-  battle-tested** than the 3D model path - it works, but it's been run far fewer times.
+- **The terrain path (`tests/locustfile_terrain.py` /
+  `tile_preparation/terrain_tile_client.py`) is less battle-tested** than the 3D model
+  path - it works, but it's been run far fewer times.
 - **A recurring, unexplained transport error** ("connection broken: incomplete read")
   has shown up across multiple models and tile sizes during real runs. It looks
   infrastructure-level rather than tied to any one model, but the root cause hasn't

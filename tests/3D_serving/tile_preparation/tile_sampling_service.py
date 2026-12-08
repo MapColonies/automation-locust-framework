@@ -41,10 +41,10 @@ from collections import deque
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tile_generator.model_tile_client import BASE_URL, directory_of, fetch_tileset_json, tile_url
+from tile_preparation.model_tile_client import BASE_URL, directory_of, fetch_tileset_json, tile_url
 
 # Equal mix by default - override per call, or centrally via a project's own
-# config module (see config/load_test_config.py), to shift the balance. Keys
+# config module (see config.py), to shift the balance. Keys
 # must match STRATEGIES below; values are weights, not required to sum to 1
 # - they're normalized automatically.
 DEFAULT_STRATEGY_MIX: dict[str, float] = {

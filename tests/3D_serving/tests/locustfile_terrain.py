@@ -1,5 +1,5 @@
 """Load test for MapColonies' terrain tile service, hitting every tile the
-layer advertises (see tile_generator/terrain_tile_client.py for why that's
+layer advertises (see tile_preparation/terrain_tile_client.py for why that's
 possible without tree-recursion for this format).
 
 Requires MAPCOLONIES_TOKEN in the environment - get this from your own QA
@@ -7,7 +7,7 @@ access, never hardcode it here.
 
 Run headless:
 
-    MAPCOLONIES_TOKEN=... locust -f load_test/locustfile_terrain.py --headless -u 20 -r 5 -t 2m
+    MAPCOLONIES_TOKEN=... locust -f tests/locustfile_terrain.py --headless -u 20 -r 5 -t 2m
 
 Tune MAX_LEVEL via the MAX_LEVEL env var before a real run - it bounds how
 many tiles get walked; the full terrain pyramid can be millions of tiles at
@@ -24,7 +24,7 @@ import requests
 from locust import HttpUser, between, events, task
 
 from config import TerrainConfig, require
-from tile_generator.terrain_tile_client import BASE_URL, collect_tile_urls
+from tile_preparation.terrain_tile_client import BASE_URL, collect_tile_urls
 
 TILE_URLS: list[str] = []
 

@@ -3,11 +3,11 @@ tiles that prepare_tiles.py already collected and saved to
 tile_urls/tile_urls.json.
 
 Tile generation is a separate, explicit step from running the load test -
-run tile_generator/prepare_tiles.py first, inspect/trust the result, then
+run tile_preparation/prepare_tiles.py first, inspect/trust the result, then
 start the test whenever you're ready:
 
-    python tile_generator/prepare_tiles.py
-    MAPCOLONIES_TOKEN=... locust -f load_test/locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
+    python tile_preparation/prepare_tiles.py
+    MAPCOLONIES_TOKEN=... locust -f tests/locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
 
 See config.py for which model/entry_path tile_urls/tile_urls.json was built from.
 """
