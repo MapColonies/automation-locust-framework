@@ -34,11 +34,14 @@ moment of an actual HTTP request, so it's never written into a saved tile
 list on disk.
 """
 
+import os
+import sys
 from collections import deque
 
 import requests
 
-from model_tile_client import BASE_URL, directory_of, fetch_tileset_json, tile_url
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tile_generator.model_tile_client import BASE_URL, directory_of, fetch_tileset_json, tile_url
 
 # Equal mix by default - override per call, or centrally via a project's own
 # config module (see config/load_test_config.py), to shift the balance. Keys

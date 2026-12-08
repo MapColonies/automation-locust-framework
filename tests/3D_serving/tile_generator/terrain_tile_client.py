@@ -11,9 +11,12 @@ the tile template.
 """
 
 import itertools
+import os
+import sys
 
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 
 BASE_URL = f"https://{Config.TILES_HOST}/api/dem/v1/terrains/srtm100"

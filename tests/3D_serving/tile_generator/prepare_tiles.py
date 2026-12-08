@@ -5,18 +5,21 @@ to a run.
 
 Run this first:
 
-    python prepare_tiles.py
+    python tile_generator/prepare_tiles.py
 
 Then start the load test whenever you're ready:
 
-    locust -f locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
+    locust -f load_test/locustfile_3d_model.py --headless -u 20 -r 5 -t 2m
 """
 
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Model3DConfig, require
-from tile_sampling_service import generate_tiles
+from tile_generator.tile_sampling_service import generate_tiles
 
 
 def main():

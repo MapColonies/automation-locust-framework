@@ -23,10 +23,13 @@ entry path by opening the model in the catalog and checking the browser's
 Network tab for the first .json request - then pass it as entry_path.
 """
 
+import os
+import sys
 from urllib.parse import urljoin
 
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 
 BASE_URL = f"https://{Config.TILES_HOST}/api/3d/v1/b3dm"
