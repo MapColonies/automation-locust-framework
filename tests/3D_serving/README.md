@@ -100,6 +100,44 @@ separate `prepare_tiles.py` step needed for terrain).
   sits, so you can compare how cost varies by level of detail.
 - `GET /response_time_breakdown` on the running Locust instance gives a JSON summary
   of what percentage of requests fell into each latency bucket.
+- The end-of-run "Response time percentiles" table is narrowed down to just the
+  median - both locustfiles set `locust.stats.PERCENTILES_TO_REPORT = [0.5]`, since
+  Locust has no CLI flag for that specific table.
+
+## Running in Docker
+
+The repo's root `Dockerfile` pulls in this folder automatically, but at the moment it's
+broken for an unrelated reason: `locustio/locust:latest` now ships Python 3.14, which
+breaks the pinned `numpy` version in the root `requirements.txt`. `Dockerfile.verify`
+(in this folder) is a drop-in copy of the root Dockerfile pinned to an older, working
+base image tag - just for verifying this folder's own code in a container, without
+touching the shared root Dockerfile.
+
+Build it from the **repo root** (so it can see the root `requirements.txt`):
+
+```bash
+docker build -f tests/3D_serving/Dockerfile.verify -t automation-locust-framework:verify .
+```
+
+Run it headless:
+
+```bash
+docker run --rm -e MAPCOLONIES_TOKEN=<your token> -w /mnt/locust/tests/3D_serving \
+    automation-locust-framework:verify -f tests/locustfile_3d_model.py --headless -u 10 -r 10 -t 5m
+```
+
+Or with the web UI - publish the port, and pass `--web-host 0.0.0.0` explicitly (without
+it, Locust's web server can fail to start in some container network setups with
+`OSError: [Errno 97] Address family not supported by protocol`):
+
+```bash
+docker run --rm -p 8089:8089 -e MAPCOLONIES_TOKEN=<your token> -w /mnt/locust/tests/3D_serving \
+    automation-locust-framework:verify -f tests/locustfile_3d_model.py --web-host 0.0.0.0
+```
+
+Then open `http://localhost:8089`. Note there's no `locust` word in these commands -
+the image's `ENTRYPOINT` is already `locust`, so adding it would be passed as an
+(invalid) User class name.
 
 ## The three sampling strategies
 
@@ -138,6 +176,8 @@ real entry path.
 ```
 config.py                               Config / Model3DConfig / TerrainConfig + config_obj,
                                          following this repo's common/config/config.py shape
+Dockerfile.verify                       Local-verification-only Dockerfile, see "Running in
+                                         Docker" above
 tile_preparation/
     model_tile_client.py                 Raw HTTP/URL plumbing for the 3D tiles (b3dm) API
     terrain_tile_client.py                Raw HTTP/URL plumbing for the terrain (DEM) API
