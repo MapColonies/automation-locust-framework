@@ -19,9 +19,18 @@ timing, and you can inspect the generated tile list before trusting it.
 
 ## Setup
 
+This folder has no `requirements.txt` of its own - it depends only on what the repo
+already has (`locust`, `requests`). From the **repo root**:
+
 ```bash
-pip install -r requirements.txt  # repo root - this folder has no requirements.txt of
-                                   # its own, it depends only on what the repo already has
+pip install -r requirements.txt
+```
+
+Then, every command below assumes your working directory is **this folder**
+(`tests/3D_serving/`):
+
+```bash
+cd tests/3D_serving
 export MAPCOLONIES_TOKEN=<your token>
 ```
 
