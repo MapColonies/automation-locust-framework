@@ -3,142 +3,89 @@
 Load-testing tool for MapColonies' tile service (3D models and terrain), used to size
 how many pods the service needs and how much load one pod can handle.
 
-It works in two steps: first **generate** a list of real tile URLs by walking a
-model's tileset tree, then **run** a Locust load test against that list. Keeping these
-separate means the tree-walk's own time never pollutes the load test's timing, and you
-can inspect the generated tile list before trusting it.
+## How it works
 
-## Setup
+A 3D model isn't a flat list of files you can just hit with requests - it's a tree
+(`tileset.json`, with nested tiles and children), so before we can load-test it, we
+first have to discover which tile URLs actually exist. That's why this tool works in
+two separate phases:
 
-```bash
-pip install -r requirements.txt        # from the repo root
-cd tests/3D_serving
-export MAPCOLONIES_TOKEN=<your token>  # a MapColonies token with access to the service
-```
+1. **Generate** - walk the model's tree once, collect a sample of real tile URLs, and
+   save them to a file.
+2. **Run** - point Locust at that already-generated file and fire real traffic at it.
 
-VPN access is needed too if you're testing against an internal/non-prod environment.
+Keeping these separate means the (potentially slow) tree-walk never pollutes the load
+test's own timing, and lets you inspect the generated tile list before trusting it.
 
-## Testing a new model
+**How the tree is sampled:** since a tree can be huge, we don't walk every tile - we
+combine three different sampling approaches, each giving a different kind of coverage:
+**breadth** (a few tiles from every branch, spreads evenly across the model),
+**depth** (drills all the way down one branch, simulating a user zooming into one
+area), and **root_leaves** (only the coarsest and the most detailed tiles, skipping the
+middle). The mix between them is tunable in `config.py`.
 
-1. Open the model in the catalog's 3D viewer:
-   `catalog.mapcolonies.net/tools/simple-catalog-viewer?model_ids=<id>`.
-2. Open the browser's DevTools → Network tab, reload the page, and find the **first
-   `.json` request** - that path is the model's `entry_path` (it's not always
-   `tileset.json`, so always check rather than assume).
-3. Point the config at the model:
-   ```bash
-   export MODEL_ID=<the model's id>
-   export ENTRY_PATH=<the entry path from step 2>
-   ```
-4. Generate its tile list:
-   ```bash
-   python tile_preparation/main.py
-   ```
-   This writes `tile_urls/tile_urls.json`. Worth a quick look to confirm it's not empty
-   before trusting it. To save it somewhere else instead, pass `--output
-   /path/to/tiles.json` - then point the load test at that same file with
-   `TILE_URLS_FILE=/path/to/tiles.json` when you run it (see below).
-5. Run the load test (see below).
+**Mixed tiling schemes:** most of a model's tree lists its tiles explicitly (every tile
+names its own children), but some branches instead use OGC 3D Tiles 1.1 "implicit
+tiling" - a whole subdivision scheme described in separate `.subtree` files rather than
+listed out tile by tile. A single model can genuinely mix both (confirmed on a real
+model, where `terrain`/`buildings` were explicit and `roof_furniture`/`trees` were
+implicit). The generation step handles this automatically - whichever kind of branch it
+runs into, it resolves real tile URLs either way, with no extra steps needed from you.
 
-Everything else tunable (how many tiles, wait time between requests, timeouts, etc.)
-lives in `config.py` - open it and adjust as needed, either by editing the defaults or
-exporting an env var of the same name.
+## What you actually need to do to run it
 
-## Running the load test
-
-With the web UI (open `http://localhost:8089` to watch live and start the run
-yourself):
-
-```bash
-locust -f tests/locustfile_3d_model.py
-```
-
-Headless, for a scripted run:
-
-```bash
-locust -f tests/locustfile_3d_model.py --headless -u 10 -r 10 -t 5m
-```
-
-(`-u` = number of simulated users, `-r` = ramp-up rate per second, `-t` = run duration)
-
-For the terrain/DEM service instead, use `tests/locustfile_terrain.py` the same way -
-it builds its own tile list live at test start (via `MAX_LEVEL` in `config.py`), so
-there's no `main.py` step for terrain.
+1. **Install the repo's dependencies** (from the repo root) and set your working
+   directory to this folder, `tests/3D_serving/`.
+2. **Get a MapColonies token** with access to the service you're testing, and make it
+   available as the `MAPCOLONIES_TOKEN` environment variable. VPN access is also needed
+   if you're testing against an internal/non-prod environment.
+3. **Point the tool at the model you want to test** - every model needs a `MODEL_ID`
+   (the catalog record's id) and an `ENTRY_PATH` (the relative path to that model's
+   tileset JSON - not always `tileset.json`, so check rather than assume: open the
+   model in the catalog's 3D viewer, DevTools → Network tab, and the first `.json`
+   request is it). Set these as env vars, or edit the defaults directly in `config.py`.
+4. **Generate the tile list**: run `tile_preparation/main.py`. This walks the model's
+   tree (handling both tiling schemes automatically, as above) and writes the result to
+   `tile_urls/tile_urls.json` - worth a quick look to confirm it's not empty before
+   trusting it. Everything else tunable about this step (how many tiles, which sampling
+   mix, timeouts) also lives in `config.py`.
+5. **Run the load test**: point Locust at `tests/locustfile_3d_model.py` (or
+   `tests/locustfile_terrain.py` for the terrain/DEM service instead - that one builds
+   its own tile list live at test start, so there's no separate generation step for
+   it). You can either open Locust's web UI to watch live and start the run yourself,
+   or run it headless for a scripted pass with a fixed number of simulated users,
+   ramp-up rate, and duration.
 
 ### Reading the results
 
-- The web UI shows request stats broken down by **model and layer** (e.g.
-  `/efula/layer_6`) - layer is how deep in the tileset tree that tile sits, so you can
-  compare cost by level of detail.
+- Locust's own stats are broken down by **model and layer** (e.g. `/efula/layer_6`) -
+  layer is how deep in the tileset tree that tile sits, so you can compare cost by
+  level of detail.
 - `GET /response_time_breakdown` on the running Locust instance gives a JSON summary of
   what percentage of requests fell into each latency bucket.
 - The end-of-run "Response time percentiles" table only shows the median, to keep it
   readable.
 
+## Testing one known-implicit branch in isolation
+
+If you already know a specific `entry_path` uses implicit tiling and just want to
+generate tiles for that one branch alone (without walking the rest of the model), two
+standalone scripts exist for that, independent of the normal pipeline above:
+`tile_preparation/main_implicit.py` (you already know it's implicit) and
+`tile_preparation/detect_and_run.py` (checks first, then runs whichever generator
+actually matches). Both only look at the *one* tile `ENTRY_PATH` points to, not every
+branch underneath it - `main.py` is what handles a whole model with mixed branches in
+one run.
+
 ## Running in Docker
 
-The repo's root `Dockerfile` builds this folder in too. Build it from the **repo
-root**:
-
-```bash
-docker build -t automation-locust-framework .
-```
-
-Run it headless, pointed at this folder:
-
-```bash
-docker run --rm -e MAPCOLONIES_TOKEN=<your token> -w /mnt/locust/tests/3D_serving \
-    automation-locust-framework -f tests/locustfile_3d_model.py --headless -u 10 -r 10 -t 5m
-```
-
-Or with the web UI:
-
-```bash
-docker run --rm -p 8089:8089 -e MAPCOLONIES_TOKEN=<your token> -w /mnt/locust/tests/3D_serving \
-    automation-locust-framework -f tests/locustfile_3d_model.py --web-host 0.0.0.0
-```
-
-Then open `http://localhost:8089`. (`--web-host 0.0.0.0` is needed because some
-container network setups otherwise fail to start Locust's web server.)
-
-## The three sampling strategies
-
-A 3D model is a tree, not a flat list of tiles, so sampling it means walking it three
-different ways and combining the results:
-
-- **breadth** - a few tiles from every branch before dropping deeper. Spreads evenly
-  across the model.
-- **depth** - drills all the way down one branch before moving to the next. Simulates
-  a user zooming into one area.
-- **root_leaves** - only the coarsest and the most detailed tiles, skipping the middle.
-
-`Model3DConfig.STRATEGY_MIX` in `config.py` controls the split between them.
-
-## Implicit tiling
-
-A model's tree is usually explicit (every tile lists its own children directly in
-`tileset.json`), but some branches use OGC 3D Tiles 1.1 "implicit tiling" instead - a
-tile describes a whole quadtree/octree subdivision scheme, and which tiles actually
-exist is encoded as compact bitstreams in separate `.subtree` files rather than listed
-out. A single model can mix both: on a real model we tested, `terrain`/`buildings` were
-explicit while `roof_furniture`/`trees` were implicit.
-
-`main.py` handles this automatically - no extra steps needed. While walking the tree,
-if it hits a tile using real implicit tiling, it fetches and decodes the relevant
-`.subtree` files instead of treating that tile's templated content URL
-(`content/{level}/{x}/{y}.b3dm`, placeholders and all) as a literal tile.
-
-Two extra, standalone scripts exist for testing just one known-implicit branch in
-isolation, without touching the normal pipeline above:
-
-```bash
-python tile_preparation/main_implicit.py          # you already know ENTRY_PATH is implicit
-python tile_preparation/detect_and_run.py         # checks ENTRY_PATH first, then runs
-                                                   # main.py or main_implicit.py accordingly
-```
-
-Both only check the *one* tile `ENTRY_PATH` points to, not every branch underneath it -
-`main.py` is what actually handles a model with mixed branches in one run.
+The repo's root `Dockerfile` builds this folder in too, so the same two steps above
+(generate, then run) work the same way inside a container - build the image from the
+repo root, then run it with your working directory set to this folder inside the
+container, same flags as running locally. The one container-specific thing to know: if
+using the web UI, Locust needs to be told explicitly to bind to `0.0.0.0` (some
+container network setups otherwise fail to start its web server), and the container's
+port needs to be published to reach it from your browser.
 
 ## Project layout
 
