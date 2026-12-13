@@ -38,10 +38,16 @@ def load_tile_urls(environment, **kwargs):
     token = require(TerrainConfig.TOKEN, "MAPCOLONIES_TOKEN")
     TILE_URLS[:] = collect_tile_urls(BASE_URL, token, max_level=TerrainConfig.MAX_LEVEL)
     if not TILE_URLS:
-        raise SystemExit(
+        # raise SystemExit here only kills this listener's own greenlet, not the
+        # whole headless run - users can already be mid-spawn and start calling
+        # get_random_tile() with TILE_URLS still empty. environment.runner.quit()
+        # is Locust's actual API for stopping a run from an event listener.
+        print(
             f"No terrain tile URLs collected up to level {TerrainConfig.MAX_LEVEL} - "
             "check BASE_URL/credentials before trusting this test run"
         )
+        environment.runner.quit()
+        return
     print(f"Loaded {len(TILE_URLS)} tile URLs up to level {TerrainConfig.MAX_LEVEL}")
 
 
@@ -51,6 +57,12 @@ class TerrainTileUser(HttpUser):
 
     @task
     def get_random_tile(self):
+        if not TILE_URLS:
+            # Covers the brief window before load_tile_urls finishes (or while
+            # its environment.runner.quit() shutdown is still in progress) -
+            # without this, random.choice crashes with IndexError instead of
+            # just skipping until the run actually stops.
+            return
         url = random.choice(TILE_URLS)
         with self.client.get(
             url,

@@ -109,5 +109,5 @@ class ModelTileUser(HttpUser):
         ) as response:
             if not response.ok:
                 response.failure(f"status code {response.status_code}")
-            elif response.headers.get("Content-Type") != Model3DConfig.EXPECTED_CONTENT_TYPE:
+            elif response.headers.get("Content-Type") not in Model3DConfig.EXPECTED_CONTENT_TYPES:
                 response.failure(f"unexpected content-type: {response.headers.get('Content-Type')}")

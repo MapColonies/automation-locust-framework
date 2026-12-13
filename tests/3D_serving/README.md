@@ -138,5 +138,8 @@ tile_urls/                               Generated output (gitignored)
   it's been run far fewer times.
 - **A recurring, unexplained transport error** ("connection broken: incomplete read")
   shows up across multiple models during real runs. It looks infrastructure-level
-  rather than tied to any one model; the load test catches and counts it as a normal
-  failure rather than crashing.
+  rather than tied to any one model; Locust's own `HttpSession` already catches
+  transport-level errors like this and turns them into a `status_code=0` response
+  rather than crashing the task, so our existing status-code check records it as a
+  normal failure with no custom handling needed (same as every other locustfile in
+  this repo).

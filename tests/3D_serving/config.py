@@ -49,10 +49,18 @@ class Model3DConfig(Config):
     # times exceed this value - the real cycle time is response_time + this value.
     WAIT_TIME_SECONDS = float(os.environ.get("WAIT_TIME_SECONDS", 1.0))
 
-    # Confirmed by inspecting a real response header - a tile that comes back with
-    # any other Content-Type is a sign something broke upstream even if the status
-    # code still says 200.
-    EXPECTED_CONTENT_TYPE = "application/octet-stream"
+    # A tile that comes back with a Content-Type outside this set is a sign
+    # something broke upstream even if the status code still says 200.
+    # "application/octet-stream" is confirmed by inspecting a real response
+    # header (b3dm/i3dm/pnts/cmpt tiles, served as generic binary). The glTF
+    # ones are per the OGC 3D Tiles spec for .gltf (JSON)/.glb (binary) content,
+    # not yet confirmed against this service - update them if a real response
+    # ever disagrees.
+    EXPECTED_CONTENT_TYPES = {
+        "application/octet-stream",
+        "model/gltf+json",
+        "model/gltf-binary",
+    }
 
     # Boundaries (ms) for bucketing response times into a quick pass/fail shape of
     # the distribution - independent from Locust's own percentile chart, exposed as
