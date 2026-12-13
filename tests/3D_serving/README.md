@@ -114,6 +114,32 @@ different ways and combining the results:
 
 `Model3DConfig.STRATEGY_MIX` in `config.py` controls the split between them.
 
+## Implicit tiling
+
+A model's tree is usually explicit (every tile lists its own children directly in
+`tileset.json`), but some branches use OGC 3D Tiles 1.1 "implicit tiling" instead - a
+tile describes a whole quadtree/octree subdivision scheme, and which tiles actually
+exist is encoded as compact bitstreams in separate `.subtree` files rather than listed
+out. A single model can mix both: on a real model we tested, `terrain`/`buildings` were
+explicit while `roof_furniture`/`trees` were implicit.
+
+`main.py` handles this automatically - no extra steps needed. While walking the tree,
+if it hits a tile using real implicit tiling, it fetches and decodes the relevant
+`.subtree` files instead of treating that tile's templated content URL
+(`content/{level}/{x}/{y}.b3dm`, placeholders and all) as a literal tile.
+
+Two extra, standalone scripts exist for testing just one known-implicit branch in
+isolation, without touching the normal pipeline above:
+
+```bash
+python tile_preparation/main_implicit.py          # you already know ENTRY_PATH is implicit
+python tile_preparation/detect_and_run.py         # checks ENTRY_PATH first, then runs
+                                                   # main.py or main_implicit.py accordingly
+```
+
+Both only check the *one* tile `ENTRY_PATH` points to, not every branch underneath it -
+`main.py` is what actually handles a model with mixed branches in one run.
+
 ## Project layout
 
 ```
@@ -121,9 +147,13 @@ config.py                               All settings - models, tile counts, time
 tile_preparation/
     model_tile_client.py                 Raw HTTP/URL plumbing for the 3D tiles (b3dm) API
     terrain_tile_client.py               Raw HTTP/URL plumbing for the terrain (DEM) API
+    implicit_tiling_client.py            Parses .subtree files for implicit-tiling branches
     tile_sampling_strategies.py          The three tree-walk strategies
     tile_sampling_service.py             Splits a tile budget across the strategies above
     main.py                               The tile-collection entry point - run this to generate tiles
+    main_implicit.py                     Standalone: generate tiles for one known-implicit entry
+    detect_and_run.py                    Standalone: checks one entry, then runs main.py or
+                                          main_implicit.py accordingly
 tests/
     locustfile_3d_model.py               The 3D model load test
     locustfile_terrain.py                The terrain load test
