@@ -29,6 +29,7 @@ from collections import deque
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tile_preparation.implicit_tiling_client import collect_implicit_tiles
 from tile_preparation.model_tile_client import directory_of, fetch_tileset_json, tile_url
 
 # Equal mix by default - override per call, or centrally via a project's own
@@ -52,13 +53,26 @@ _LEAF_EXPLORATION_CEILING = 1000
 
 def _expand_node(
     node: dict, directory: str, token: str, session: requests.Session, cache: dict
-) -> tuple[str | None, list[tuple[dict, str]]]:
-    """Resolve one tree node's content (a mesh tile, or a pointer to a
-    further nested tileset) and list where traversal continues from here:
-    the nested tileset's root (if any) plus this node's own children.
+) -> tuple[list[tuple[str, int]], list[tuple[dict, str]]]:
+    """Resolve one tree node's content - a mesh tile, a pointer to a further
+    nested tileset, or (if the node has real, non-null "implicitTiling" - a
+    model can mix this with ordinary explicit tiles in other branches, as
+    confirmed on a real model) a whole implicit-tiling subtree - and list
+    where traversal continues from here: the nested tileset's root (if any)
+    plus this node's own children.
+
+    Returns (mesh_tiles, next_items): mesh_tiles is a list of (url,
+    depth_offset) pairs rather than a single optional URL, since an implicit
+    node can resolve to many real tiles at once, each at its own depth
+    relative to this node (0 for an ordinary single mesh tile).
     """
+    if node.get("implicitTiling"):
+        # Fully resolved by collect_implicit_tiles() already - nothing left
+        # to recurse into via the normal children-array walk below.
+        return collect_implicit_tiles(node, directory, token, session, cache), []
+
     next_items: list[tuple[dict, str]] = []
-    mesh_url = None
+    mesh_tiles: list[tuple[str, int]] = []
 
     content = node.get("content")
     if content and "uri" in content:
@@ -68,10 +82,10 @@ def _expand_node(
             if nested is not None:
                 next_items.append((nested["root"], directory_of(resolved_url)))
         else:
-            mesh_url = resolved_url
+            mesh_tiles.append((resolved_url, 0))
 
     next_items.extend((child, directory) for child in node.get("children", []))
-    return mesh_url, next_items
+    return mesh_tiles, next_items
 
 
 def _walk_breadth_first(
@@ -91,9 +105,9 @@ def _walk_breadth_first(
     tiles: list[tuple[str, int]] = []
     while frontier and len(tiles) < budget:
         node, directory, depth = frontier.popleft()
-        mesh_url, next_items = _expand_node(node, directory, token, session, cache)
-        if mesh_url:
-            tiles.append((mesh_url, depth))
+        mesh_tiles, next_items = _expand_node(node, directory, token, session, cache)
+        for url, depth_offset in mesh_tiles:
+            tiles.append((url, depth + depth_offset))
         frontier.extend((child_node, child_dir, depth + 1) for child_node, child_dir in next_items)
     return tiles
 
@@ -114,9 +128,9 @@ def _walk_depth_first(
     tiles: list[tuple[str, int]] = []
     while stack and len(tiles) < budget:
         node, directory, depth = stack.pop()
-        mesh_url, next_items = _expand_node(node, directory, token, session, cache)
-        if mesh_url:
-            tiles.append((mesh_url, depth))
+        mesh_tiles, next_items = _expand_node(node, directory, token, session, cache)
+        for url, depth_offset in mesh_tiles:
+            tiles.append((url, depth + depth_offset))
         stack.extend((child_node, child_dir, depth + 1) for child_node, child_dir in reversed(next_items))
     return tiles
 
@@ -156,12 +170,17 @@ def _walk_root_and_leaves(
     while frontier and visited_nodes < exploration_cap:
         node, directory, depth = frontier.popleft()
         visited_nodes += 1
-        mesh_url, next_items = _expand_node(node, directory, token, session, cache)
-        if mesh_url:
+        mesh_tiles, next_items = _expand_node(node, directory, token, session, cache)
+        # An implicit-tiling node resolves to zero or more tiles at once, at
+        # varying depths, with nothing further to recurse into (next_items is
+        # always empty for it) - so every one of its tiles is both a root-tile
+        # candidate and a leaf candidate, same as an ordinary childless tile.
+        for url, depth_offset in mesh_tiles:
+            tile_depth = depth + depth_offset
             if len(root_tiles) < root_budget:
-                root_tiles.append((mesh_url, depth))
+                root_tiles.append((url, tile_depth))
             if not next_items:
-                leaf_candidates.append((depth, mesh_url))
+                leaf_candidates.append((tile_depth, url))
         frontier.extend((child_node, child_dir, depth + 1) for child_node, child_dir in next_items)
 
     leaf_candidates.sort(key=lambda candidate: candidate[0], reverse=True)
