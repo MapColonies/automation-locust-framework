@@ -29,8 +29,19 @@ from urllib.parse import urljoin
 
 import requests
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import Config
+# Adds this project's root (tests/3D_serving/, one level above this file's own
+# folder) to the import path, so imports like "from tile_preparation import ..."
+# below work no matter which directory this script is actually run from.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
+# Also adds the repo root (so "from common.config.config import ..." resolves) -
+# inserted right after _PROJECT_ROOT, not appended: a pip package literally
+# named "common" can be installed in site-packages (a real dependency pulled
+# in by requirements.txt), and site-packages comes before anything appended
+# to the end of sys.path - this has to outrank that, while _PROJECT_ROOT still
+# outranks everything (its own utils/ package included).
+sys.path.insert(1, os.path.dirname(os.path.dirname(_PROJECT_ROOT)))
+from common.config.config import Serving3DConfig as Config
 
 BASE_URL = f"https://{Config.TILES_HOST}/api/3d/v1/b3dm"
 

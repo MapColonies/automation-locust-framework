@@ -17,11 +17,23 @@ import argparse
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Adds this project's root (tests/3D_serving/, one level above tile_preparation/)
+# to the import path, so "from tile_preparation import ..." below works no
+# matter which directory this script is actually run from.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
+# Also adds the repo root (so "from common.config.config import ..." resolves) -
+# inserted right after _PROJECT_ROOT, not appended: a pip package literally
+# named "common" can be installed in site-packages (a real dependency pulled
+# in by requirements.txt), and site-packages comes before anything appended
+# to the end of sys.path - this has to outrank that, while _PROJECT_ROOT still
+# outranks everything (its own utils/ package included).
+sys.path.insert(1, os.path.dirname(os.path.dirname(_PROJECT_ROOT)))
 
 import requests
 
-from config import Model3DConfig, require
+from common.config.config import Model3DServingConfig as Model3DConfig
+from common.config.config import require_3d_serving_env as require
 from tile_preparation.model_tile_client import BASE_URL, fetch_tileset_json
 
 

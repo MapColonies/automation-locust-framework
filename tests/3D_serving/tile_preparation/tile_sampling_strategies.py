@@ -28,12 +28,15 @@ from collections import deque
 
 import requests
 
+# Adds this project's root (tests/3D_serving/, one level above this file's own
+# folder) to the import path, so imports like "from tile_preparation import ..."
+# below work no matter which directory this script is actually run from.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tile_preparation.implicit_tiling_client import collect_implicit_tiles
 from tile_preparation.model_tile_client import directory_of, fetch_tileset_json, tile_url
 
-# Equal mix by default - override per call, or centrally via a project's own
-# config module (see config.py), to shift the balance. Keys must match
+# Equal mix by default - override per call, or centrally via Model3DServingConfig
+# (see common/config/config.py), to shift the balance. Keys must match
 # STRATEGIES below; values are weights, not required to sum to 1 - they're
 # normalized automatically.
 DEFAULT_STRATEGY_MIX: dict[str, float] = {

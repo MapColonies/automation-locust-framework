@@ -8,7 +8,7 @@ separate ".subtree" files.
 
 Without this, _expand_node (tile_sampling_strategies.py) would treat that
 templated content URI as a real, fetchable tile URL - saving the literal,
-unresolved "{level}/{x}/{y}" string into tile_urls.json, which 404s on every
+unresolved "{level}/{x}/{y}" string into the generated tile list, which 404s on every
 request instead of failing loudly at generation time.
 
 Spec: https://github.com/CesiumGS/3d-tiles/tree/main/specification/ImplicitTiling
@@ -31,8 +31,19 @@ from itertools import product
 
 import requests
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import Config
+# Adds this project's root (tests/3D_serving/, one level above this file's own
+# folder) to the import path, so imports like "from tile_preparation import ..."
+# below work no matter which directory this script is actually run from.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
+# Also adds the repo root (so "from common.config.config import ..." resolves) -
+# inserted right after _PROJECT_ROOT, not appended: a pip package literally
+# named "common" can be installed in site-packages (a real dependency pulled
+# in by requirements.txt), and site-packages comes before anything appended
+# to the end of sys.path - this has to outrank that, while _PROJECT_ROOT still
+# outranks everything (its own utils/ package included).
+sys.path.insert(1, os.path.dirname(os.path.dirname(_PROJECT_ROOT)))
+from common.config.config import Serving3DConfig as Config
 
 _SUBTREE_MAGIC = b"subt"
 # magic (4s), version (uint32), jsonByteLength (uint64), binaryByteLength (uint64)

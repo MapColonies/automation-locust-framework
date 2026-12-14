@@ -14,7 +14,18 @@ import sys
 
 import requests
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Adds this project's root (tests/3D_serving/, one level above this file's own
+# folder) to the import path, so imports like "from tile_preparation import ..."
+# below work no matter which directory this script is actually run from.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
+# Also adds the repo root (so "from common.config.config import ..." resolves) -
+# inserted right after _PROJECT_ROOT, not appended: a pip package literally
+# named "common" can be installed in site-packages (a real dependency pulled
+# in by requirements.txt), and site-packages comes before anything appended
+# to the end of sys.path - this has to outrank that, while _PROJECT_ROOT still
+# outranks everything (its own utils/ package included).
+sys.path.insert(1, os.path.dirname(os.path.dirname(_PROJECT_ROOT)))
 from tile_preparation.model_tile_client import BASE_URL
 from tile_preparation.tile_sampling_strategies import DEFAULT_STRATEGY_MIX, STRATEGIES
 
@@ -83,7 +94,8 @@ def generate_tiles(
 
 
 if __name__ == "__main__":
-    from config import Config, require
+    from common.config.config import Serving3DConfig as Config
+    from common.config.config import require_3d_serving_env as require
 
     token = require(Config.TOKEN, "MAPCOLONIES_TOKEN")
     model_id = "d124d1b5-dd6c-49ae-8b5c-0c18fd8aacfd"

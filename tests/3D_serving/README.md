@@ -22,7 +22,8 @@ combine three different sampling approaches, each giving a different kind of cov
 **breadth** (a few tiles from every branch, spreads evenly across the model),
 **depth** (drills all the way down one branch, simulating a user zooming into one
 area), and **root_leaves** (only the coarsest and the most detailed tiles, skipping the
-middle). The mix between them is tunable in `config.py`.
+middle). The mix between them is tunable in `Model3DServingConfig` (see below for
+where that actually lives).
 
 **Mixed tiling schemes:** most of a model's tree lists its tiles explicitly (every tile
 names its own children), but some branches instead use OGC 3D Tiles 1.1 "implicit
@@ -43,12 +44,16 @@ runs into, it resolves real tile URLs either way, with no extra steps needed fro
    (the catalog record's id) and an `ENTRY_PATH` (the relative path to that model's
    tileset JSON - not always `tileset.json`, so check rather than assume: open the
    model in the catalog's 3D viewer, DevTools → Network tab, and the first `.json`
-   request is it). Set these as env vars, or edit the defaults directly in `config.py`.
+   request is it). Set these as env vars, or edit the defaults directly on
+   `Model3DServingConfig` (see "Where the settings live" below).
 4. **Generate the tile list**: run `tile_preparation/main.py`. This walks the model's
    tree (handling both tiling schemes automatically, as above) and writes the result to
-   `tile_urls/tile_urls.json` - worth a quick look to confirm it's not empty before
-   trusting it. Everything else tunable about this step (how many tiles, which sampling
-   mix, timeouts) also lives in `config.py`.
+   `tile_urls/tile_urls.csv` (plus a small sibling `tile_metadata.json`) - worth a quick
+   look to confirm it's not empty before trusting it. The tile list is CSV rather than
+   JSON specifically so it can be streamed row by row instead of loaded into memory all
+   at once, which matters once a real run's tile count gets into the thousands.
+   Everything else tunable about this step (how many tiles, which sampling mix,
+   timeouts) also lives on `Model3DServingConfig`.
 5. **Run the load test**: point Locust at `tests/locustfile_3d_model.py` (or
    `tests/locustfile_terrain.py` for the terrain/DEM service instead - that one builds
    its own tile list live at test start, so there's no separate generation step for
@@ -87,10 +92,19 @@ using the web UI, Locust needs to be told explicitly to bind to `0.0.0.0` (some
 container network setups otherwise fail to start its web server), and the container's
 port needs to be published to reach it from your browser.
 
+## Where the settings live
+
+All settings (models, tile counts, timeouts, wait time, etc.) live in the repo's shared
+`common/config/config.py`, in `Model3DServingConfig` and `TerrainServingConfig` - not in
+a `config.py` inside this folder. They're deliberately **not** subclasses of that file's
+own `Config` class: its `TOKEN` reads a different env var (`SECRET_VALUE_API`) than the
+`MAPCOLONIES_TOKEN` this whole test suite uses, and inheriting it would either silently
+break that convention or need overriding right back - see the comment above those
+classes in that file for the full reasoning.
+
 ## Project layout
 
 ```
-config.py                               All settings - models, tile counts, timeouts, etc.
 tile_preparation/
     model_tile_client.py                 Raw HTTP/URL plumbing for the 3D tiles (b3dm) API
     terrain_tile_client.py               Raw HTTP/URL plumbing for the terrain (DEM) API
@@ -101,6 +115,11 @@ tile_preparation/
     main_implicit.py                     Standalone: generate tiles for one known-implicit entry
     detect_and_run.py                    Standalone: checks one entry, then runs main.py or
                                           main_implicit.py accordingly
+    tile_output.py                       Shared writer: tiles as CSV + a sibling tile_metadata.json
+utils/
+    csv_reader.py                        Streams the tile CSV row by row (vendored, matches the
+                                          rest of this repo's own CSVReader convention)
+    response_time_tracking.py            Latency-range tracking + the /response_time_breakdown endpoint
 tests/
     locustfile_3d_model.py               The 3D model load test
     locustfile_terrain.py                The terrain load test

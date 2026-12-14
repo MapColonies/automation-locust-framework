@@ -16,10 +16,22 @@ import sys
 
 import requests
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import Config
+# Adds this project's root (tests/3D_serving/, one level above this file's own
+# folder) to the import path, so imports like "from tile_preparation import ..."
+# below work no matter which directory this script is actually run from.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
+# Also adds the repo root (so "from common.config.config import ..." resolves) -
+# inserted right after _PROJECT_ROOT, not appended: a pip package literally
+# named "common" can be installed in site-packages (a real dependency pulled
+# in by requirements.txt), and site-packages comes before anything appended
+# to the end of sys.path - this has to outrank that, while _PROJECT_ROOT still
+# outranks everything (its own utils/ package included).
+sys.path.insert(1, os.path.dirname(os.path.dirname(_PROJECT_ROOT)))
+from common.config.config import Serving3DConfig as Config
+from common.config.config import TerrainServingConfig as TerrainConfig
 
-BASE_URL = f"https://{Config.TILES_HOST}/api/dem/v1/terrains/srtm100"
+BASE_URL = f"https://{Config.TILES_HOST}/api/dem/v1/terrains/{TerrainConfig.TERRAIN_ID}"
 
 
 def fetch_layer_json(base_url: str, token: str) -> dict:
@@ -67,7 +79,7 @@ def collect_tile_urls(base_url: str, token: str, max_level: int | None = None) -
 
 
 if __name__ == "__main__":
-    from config import require
+    from common.config.config import require_3d_serving_env as require
 
     token = require(Config.TOKEN, "MAPCOLONIES_TOKEN")
     urls = collect_tile_urls(BASE_URL, token, max_level=5)

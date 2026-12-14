@@ -15,26 +15,38 @@ own root tile - not on some deeper, nested tile. That's the common case, but
 if a model nests implicit tiling further down, this won't find it yet.
 
 Run it like main.py, saving to its own file by default so it never
-overwrites/conflicts with a normal tile_urls.json:
+overwrites/conflicts with a normal tile_urls.csv:
 
     python tile_preparation/main_implicit.py
-    TILE_URLS_FILE=tile_urls/implicit_tile_urls.json locust -f tests/locustfile_3d_model.py ...
+    TILE_URLS_FILE=tile_urls/implicit_tile_urls.csv locust -f tests/locustfile_3d_model.py ...
 """
 
 import argparse
-import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Adds this project's root (tests/3D_serving/, one level above this file's own
+# folder) to the import path, so imports like "from tile_preparation import ..."
+# below work no matter which directory this script is actually run from.
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
+# Also adds the repo root (so "from common.config.config import ..." resolves) -
+# inserted right after _PROJECT_ROOT, not appended: a pip package literally
+# named "common" can be installed in site-packages (a real dependency pulled
+# in by requirements.txt), and site-packages comes before anything appended
+# to the end of sys.path - this has to outrank that, while _PROJECT_ROOT still
+# outranks everything (its own utils/ package included).
+sys.path.insert(1, os.path.dirname(os.path.dirname(_PROJECT_ROOT)))
 
 import requests
 
-from config import Model3DConfig, require
+from common.config.config import Model3DServingConfig as Model3DConfig
+from common.config.config import require_3d_serving_env as require
 from tile_preparation.implicit_tiling_client import collect_implicit_tiles
 from tile_preparation.model_tile_client import BASE_URL, directory_of, fetch_tileset_json
+from tile_preparation.tile_output import write_tile_output
 
-_DEFAULT_OUTPUT = os.path.join(os.path.dirname(Model3DConfig.TILE_URLS_FILE), "implicit_tile_urls.json")
+_DEFAULT_OUTPUT = os.path.join(os.path.dirname(Model3DConfig.TILE_URLS_FILE), "implicit_tile_urls.csv")
 
 
 def main(output_path, max_depth=None):
@@ -71,22 +83,15 @@ def main(output_path, max_depth=None):
             "subtree files actually fetched successfully."
         )
 
-    output_dir = os.path.dirname(output_path)
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-    with open(output_path, "w") as f:
-        json.dump(
-            {
-                "model_name": Model3DConfig.MODEL_NAME,
-                "model_id": Model3DConfig.MODEL_ID,
-                "entry_path": Model3DConfig.ENTRY_PATH,
-                "tiles": [{"url": url, "layer": level + 1} for url, level in tiles],
-            },
-            f,
-            indent=2,
-        )
+    metadata_path = write_tile_output(
+        output_path,
+        [{"url": url, "layer": level + 1} for url, level in tiles],
+        model_name=Model3DConfig.MODEL_NAME,
+        model_id=Model3DConfig.MODEL_ID,
+        entry_path=Model3DConfig.ENTRY_PATH,
+    )
 
-    print(f"Generated {len(tiles)} tiles -> {output_path}")
+    print(f"Generated {len(tiles)} tiles -> {output_path} (metadata -> {metadata_path})")
 
 
 if __name__ == "__main__":
